@@ -73,7 +73,12 @@ bool ControlDeck::AllGameInputBlocked() {
 bool ControlDeck::GamepadGameInputBlocked() {
     // block controller input when using the controller to navigate imgui menus
     return AllGameInputBlocked() ||
-           Context::GetRawInstance()->GetWindow()->GetGui()->GetMenuOrMenubarVisible() &&
+           Context::GetRawInstance()->GetWindow()->GetGui()->
+#ifdef __ANDROID__
+               IsMenuInputCaptured() &&
+#else
+               GetMenuOrMenubarVisible() &&
+#endif
                Ship::Context::GetRawInstance()->GetConsoleVariables()->GetInteger(CVAR_IMGUI_CONTROLLER_NAV, 0);
 }
 

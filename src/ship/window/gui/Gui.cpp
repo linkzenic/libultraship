@@ -15,6 +15,12 @@
 #include "ship/window/gui/Fonts.h"
 #include "ship/window/gui/resource/GuiTextureFactory.h"
 #include "ship/window/gui/resource/GuiTexture.h"
+#ifdef __ANDROID__
+#include "ship/port/mobile/MobileImpl.h"
+#include "ship/window/gui/MobileGuiInput.h"
+#include <jni.h>
+#include <SDL_system.h>
+#endif
 
 namespace Ship {
 #define TOGGLE_BTN ImGuiKey_F1
@@ -189,8 +195,7 @@ void Gui::RefreshImGuiGamepads() {
 
 void Gui::UpdateGamepadNavigation() {
     const bool navWanted = Context::GetRawInstance()->GetConsoleVariables()->GetInteger(CVAR_IMGUI_CONTROLLER_NAV, 0) &&
-                           (GetMenuOrMenubarVisible() ||
-                            ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel));
+                           IsMenuInputCaptured();
     if (navWanted) {
         mImGuiIo->ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
     } else {
@@ -239,17 +244,24 @@ void Gui::DrawMenu() {
 
     ImGui::DockSpace(dockId, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None | ImGuiDockNodeFlags_NoDockingInCentralNode);
 
-    if (ImGui::IsKeyPressed(TOGGLE_BTN, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
+    bool androidBackPressed = false;
+#ifdef __ANDROID__
+    androidBackPressed = Mobile::ConsumeGamepadBackPress();
+#endif
+    if (androidBackPressed || ImGui::IsKeyPressed(TOGGLE_BTN, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
         (ImGui::IsKeyPressed(TOGGLE_PAD_BTN, false) &&
          Ship::Context::GetRawInstance()->GetConsoleVariables()->GetInteger(CVAR_IMGUI_CONTROLLER_NAV, 0))) {
-        if ((ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(TOGGLE_PAD_BTN, false)) && GetMenu()) {
+        if ((androidBackPressed || ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(TOGGLE_PAD_BTN, false)) && GetMenu()) {
             GetMenu()->ToggleVisibility();
-        } else if ((ImGui::IsKeyPressed(TOGGLE_BTN, false) || ImGui::IsKeyPressed(TOGGLE_PAD_BTN, false)) &&
+        } else if ((androidBackPressed || ImGui::IsKeyPressed(TOGGLE_BTN, false) || ImGui::IsKeyPressed(TOGGLE_PAD_BTN, false)) &&
                    GetMenuBar()) {
             GetMenuBar()->ToggleVisibility();
         }
         Ship::Context::GetRawInstance()->GetWindow()->GetMouseStateManager()->UpdateMouseCapture();
-        if (Ship::Context::GetRawInstance()->GetConsoleVariables()->GetInteger(CVAR_IMGUI_CONTROLLER_NAV, 0) &&
+        if (
+#ifndef __ANDROID__
+            Ship::Context::GetRawInstance()->GetConsoleVariables()->GetInteger(CVAR_IMGUI_CONTROLLER_NAV, 0) &&
+#endif
             GetMenuOrMenubarVisible()) {
             mImGuiIo->ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
         } else {
@@ -281,6 +293,29 @@ void Gui::DrawMenu() {
     }
 
     ImGui::End();
+#ifdef __ANDROID__
+    // Both classic Views and the integrated touch HUD yield to editors and dialogs.
+    mMobileWindowInputCaptured = HasInteractiveMobileWindow(*ImGui::GetCurrentContext(),
+                                                           GetMainGameWindowID(), ImHashStr("Main - Deck"));
+    const bool touchBlocked = IsMenuInputCaptured();
+    static int lastTouchBlocked = -1;
+    if (lastTouchBlocked != static_cast<int>(touchBlocked)) {
+        auto* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+        if (env) {
+            auto activity = static_cast<jobject>(SDL_AndroidGetActivity());
+            if (activity) {
+                jclass cls = env->GetObjectClass(activity);
+                jmethodID method = env->GetMethodID(cls, "setTouchControlsMenuVisibleFromNative", "(Z)V");
+                if (method) env->CallVoidMethod(activity, method, touchBlocked ? JNI_TRUE : JNI_FALSE);
+                if (env->ExceptionCheck()) env->ExceptionClear();
+                else if (method) lastTouchBlocked = touchBlocked;
+                env->DeleteLocalRef(cls);
+                env->DeleteLocalRef(activity);
+            }
+        }
+    }
+    UpdateGamepadNavigation();
+#endif
 }
 
 void Gui::HandleMouseCapture() {
@@ -301,6 +336,11 @@ void Gui::StartFrame() {
     HandleMouseCapture();
     ImGuiBackendNewFrame();
     ImGuiWMNewFrame();
+#ifdef __ANDROID__
+    Mobile::InjectMenuNavKeys();
+    // Java navigation remains available when SDL has no physical gamepad open.
+    mImGuiIo->BackendFlags |= ImGuiBackendFlags_HasGamepad;
+#endif
     ImGui::NewFrame();
 }
 
@@ -406,6 +446,16 @@ void Gui::SetMenu(std::shared_ptr<GuiWindow> menu) {
 
 std::shared_ptr<GuiMenuBar> Gui::GetMenuBar() {
     return mMenuBar;
+}
+
+bool Gui::IsMenuInputCaptured() {
+#ifdef __ANDROID__
+    if (mMobileWindowInputCaptured) {
+        return true;
+    }
+#endif
+    return GetMenuOrMenubarVisible() ||
+           ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
 }
 
 bool Gui::GetMenuOrMenubarVisible() {

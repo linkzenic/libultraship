@@ -108,6 +108,7 @@ endif()
 if (CMAKE_SYSTEM_NAME STREQUAL "Android" OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
     set(Source_Files__Port
         ${CMAKE_CURRENT_SOURCE_DIR}/port/mobile/MobileImpl.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/port/mobile/AndroidInput.cpp
     )
 endif()
 

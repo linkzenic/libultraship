@@ -42,8 +42,15 @@ class SDLGyroMapping final : public ControllerGyroMapping {
 
     /** @brief Returns the human-readable name of the SDL gamepad device. */
     std::string GetPhysicalDeviceName() override;
+#ifdef __ANDROID__
+    bool ReadAndroidGyro(float& pitch, float& yaw);
+#endif
 
   private:
+#ifdef __ANDROID__
+    SDL_Sensor* gyroSensor = nullptr;
+    bool GetAndroidGyroData(float gyroData[3]);
+#endif
     float mNeutralPitch;
     float mNeutralYaw;
     float mNeutralRoll;

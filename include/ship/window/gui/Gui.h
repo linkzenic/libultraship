@@ -144,6 +144,9 @@ class Gui {
      */
     bool GetMenuOrMenubarVisible();
 
+    /** @brief Menus/popups, plus interactive floating windows on Android. */
+    bool IsMenuInputCaptured();
+
     /** @brief Returns true if the mouse cursor is currently over any ImGui item. */
     bool IsMouseOverAnyGuiItem();
 
@@ -240,6 +243,7 @@ class Gui {
 
   private:
     bool mNeedsConsoleVariableSave;
+    bool mMobileWindowInputCaptured = false;
     std::string mImGuiIniPath;
     std::string mImGuiLogPath;
     std::shared_ptr<GameOverlay> mGameOverlay;
