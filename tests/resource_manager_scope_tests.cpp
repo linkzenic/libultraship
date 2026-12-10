@@ -8,8 +8,7 @@
 namespace {
 
 Ship::Context& TestContext() {
-    static Ship::Context* ctx = Ship::Context::CreateUninitializedInstance("LusTest", "lustest", "");
-    return *ctx;
+    return *Ship::Context::GetRawInstance();
 }
 
 std::shared_ptr<Ship::ResourceManager> MakeRm() {
@@ -18,7 +17,18 @@ std::shared_ptr<Ship::ResourceManager> MakeRm() {
 
 } // namespace
 
-TEST(ResourceManagerScope, SwapsAndRestores) {
+class ResourceManagerScope : public testing::Test {
+  protected:
+    void SetUp() override {
+        Ship::Context::CreateUninitializedInstance("LusTest", "lustest", "");
+    }
+    void TearDown() override {
+        // Release retained resources while logging and the test runtime are still alive.
+        Ship::Context::DestroyInstance();
+    }
+};
+
+TEST_F(ResourceManagerScope, SwapsAndRestores) {
     auto& ctx = TestContext();
 
     auto original = MakeRm();
@@ -33,7 +43,7 @@ TEST(ResourceManagerScope, SwapsAndRestores) {
     EXPECT_EQ(ctx.GetResourceManager(), original);
 }
 
-TEST(ResourceManagerScope, NullTargetIsNoOp) {
+TEST_F(ResourceManagerScope, NullTargetIsNoOp) {
     auto& ctx = TestContext();
 
     auto original = MakeRm();
